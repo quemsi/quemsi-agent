@@ -46,6 +46,7 @@ import com.quemsi.model.flow.DataPackage;
 import com.quemsi.model.flow.DataPackageFile;
 import com.quemsi.model.flow.Flow;
 import com.quemsi.model.flow.FlowContext;
+import com.quemsi.model.flow.AgentBeanNames;
 import com.quemsi.model.flow.db.DataSourceFactory;
 import com.quemsi.model.flow.db.DMLService;
 import com.quemsi.model.flow.db.stats.CatalogStatsResult;
@@ -1048,7 +1049,7 @@ public class ControlBuilderController {
             throw Exceptions.badRequest("builder-datasource-required").get();
         }
         try {
-            return applicationContext.getBean(name, DataSourceFactory.class);
+            return applicationContext.getBean(AgentBeanNames.datasource(name), DataSourceFactory.class);
         } catch (NoSuchBeanDefinitionException e) {
             throw Exceptions.notFound("datasource-not-registered")
                     .withExtra("datasourceName", name)

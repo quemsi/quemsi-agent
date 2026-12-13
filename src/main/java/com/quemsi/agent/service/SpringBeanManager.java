@@ -24,6 +24,7 @@ import com.quemsi.model.dto.AgentModel;
 import com.quemsi.model.dto.DatasourceType;
 import com.quemsi.model.dto.StorageType;
 import com.quemsi.model.dto.agent.onapi.NotifyError;
+import com.quemsi.model.flow.AgentBeanNames;
 import com.quemsi.model.flow.Timer;
 import com.quemsi.model.flow.db.DataSourceFactory;
 import com.quemsi.model.flow.db.mongodb.DatasourceFactoryMongo;
@@ -55,7 +56,7 @@ public class SpringBeanManager {
 	private AgentProperties agentProperties;
 	
 	public TimerImpl findTimer(String name){
-		return beanFactory.getBean(name, TimerImpl.class);
+		return beanFactory.getBean(AgentBeanNames.timer(name), TimerImpl.class);
 	}
 	
 	public List<Timer> findTimers(){
@@ -63,7 +64,7 @@ public class SpringBeanManager {
 	}
 
 	public TimerImpl registerTimer(AgentModel.Timer timer) {
-		BeanReqisterer<TimerImpl> registerer = new BeanReqisterer<>(timer.getName(), TimerImpl.class, () -> new TimerImpl());
+		BeanReqisterer<TimerImpl> registerer = new BeanReqisterer<>(AgentBeanNames.timer(timer.getName()), TimerImpl.class, () -> new TimerImpl());
 		if(!timer.isActive()){
 			registerer.destroy();
 			return null;
@@ -85,15 +86,15 @@ public class SpringBeanManager {
 	public void registerDatasource(AgentModel.Datasource datasource) {
 		BeanReqisterer<? extends DataSourceFactory> registerer = null;
 		if(DatasourceType.MYSQL.equals(datasource.getType())){
-			registerer = new BeanReqisterer<DataSourceFactoryMySql>(datasource.getName(), DataSourceFactoryMySql.class, () -> new DataSourceFactoryMySql());
+			registerer = new BeanReqisterer<DataSourceFactoryMySql>(AgentBeanNames.datasource(datasource.getName()), DataSourceFactoryMySql.class, () -> new DataSourceFactoryMySql());
 		} else if(DatasourceType.POSTGRES.equals(datasource.getType())){
-			registerer = new BeanReqisterer<>(datasource.getName(), DatasourceFactoryPostgres.class, ()-> new DatasourceFactoryPostgres());
+			registerer = new BeanReqisterer<>(AgentBeanNames.datasource(datasource.getName()), DatasourceFactoryPostgres.class, ()-> new DatasourceFactoryPostgres());
 		} else if(DatasourceType.SQLSERVER.equals(datasource.getType())){
-			registerer = new BeanReqisterer<>(datasource.getName(), DatasourceFactorySqlserver.class, ()-> new DatasourceFactorySqlserver());
+			registerer = new BeanReqisterer<>(AgentBeanNames.datasource(datasource.getName()), DatasourceFactorySqlserver.class, ()-> new DatasourceFactorySqlserver());
 		} else if(DatasourceType.MONGODB.equals(datasource.getType())){
-			registerer = new BeanReqisterer<>(datasource.getName(), DatasourceFactoryMongo.class, ()-> new DatasourceFactoryMongo());
+			registerer = new BeanReqisterer<>(AgentBeanNames.datasource(datasource.getName()), DatasourceFactoryMongo.class, ()-> new DatasourceFactoryMongo());
 		} else if(DatasourceType.ORACLE.equals(datasource.getType())){
-			registerer = new BeanReqisterer<>(datasource.getName(), DatasourceFactoryOracle.class, ()-> new DatasourceFactoryOracle());
+			registerer = new BeanReqisterer<>(AgentBeanNames.datasource(datasource.getName()), DatasourceFactoryOracle.class, ()-> new DatasourceFactoryOracle());
 		} else {
 			throw Exceptions.server("not-implemented-datasource-type").withExtra("type", datasource.getType()).withExtra("name", datasource.getName()).get();
 		}
@@ -136,7 +137,7 @@ public class SpringBeanManager {
 	}
 	
 	public void registerLocalDrive(AgentModel.LocalDrive localDrive) {
-		BeanReqisterer<LocalDrive> registerer = new BeanReqisterer<>(localDrive.getName(), LocalDrive.class, () -> new LocalDrive());
+		BeanReqisterer<LocalDrive> registerer = new BeanReqisterer<>(AgentBeanNames.drive(localDrive.getName()), LocalDrive.class, () -> new LocalDrive());
 		if(!localDrive.isActive()){
 			registerer.destroy();
 			return;
@@ -150,7 +151,7 @@ public class SpringBeanManager {
 	}
 
 	public void registerAzureBlobDrive(AgentModel.AzureBlobDrive azureBlobDrive) {
-		BeanReqisterer<AzureBlobDrive> registerer = new BeanReqisterer<>(azureBlobDrive.getName(), AzureBlobDrive.class, () -> new AzureBlobDrive());
+		BeanReqisterer<AzureBlobDrive> registerer = new BeanReqisterer<>(AgentBeanNames.drive(azureBlobDrive.getName()), AzureBlobDrive.class, () -> new AzureBlobDrive());
 		if(!azureBlobDrive.isActive()){
 			registerer.destroy();
 			return;
@@ -181,7 +182,7 @@ public class SpringBeanManager {
 	}
 
 	public void registerAWSS3Drive(AgentModel.AWSS3Drive awsS3Drive) {
-		BeanReqisterer<AWSS3Drive> registerer = new BeanReqisterer<>(awsS3Drive.getName(), AWSS3Drive.class, () -> new AWSS3Drive());
+		BeanReqisterer<AWSS3Drive> registerer = new BeanReqisterer<>(AgentBeanNames.drive(awsS3Drive.getName()), AWSS3Drive.class, () -> new AWSS3Drive());
 		if(!awsS3Drive.isActive()){
 			registerer.destroy();
 			return;
@@ -223,13 +224,13 @@ public class SpringBeanManager {
 	}
 
 	public Storage findStorage(String name){
-		return beanFactory.getBean(name, Storage.class);
+		return beanFactory.getBean(AgentBeanNames.storage(name), Storage.class);
 	}
 
 	public void registerStroge(AgentModel.Storage storage) {
 		try{
 			if (StorageType.LOCAL.equals(storage.getType())){
-				BeanReqisterer<LStorage> registerer = new BeanReqisterer<>(storage.getName(), LStorage.class, () -> new LStorage());
+				BeanReqisterer<LStorage> registerer = new BeanReqisterer<>(AgentBeanNames.storage(storage.getName()), LStorage.class, () -> new LStorage());
 				if(!storage.isActive()){
 					registerer.destroy();
 					return;
@@ -237,7 +238,7 @@ public class SpringBeanManager {
 				LStorage ls = registerer.getBean();
 				ls.setName(storage.getName());
 				try{
-					ls.setLocalDrive(beanFactory.getBean(storage.getLoc(), LocalDrive.class));
+					ls.setLocalDrive(beanFactory.getBean(AgentBeanNames.drive(storage.getLoc()), LocalDrive.class));
 				}catch(NoSuchBeanDefinitionException e){
 					throw Exceptions.server("not-existing-drive").withExtra("storageName", storage.getName()).withExtra("driveName", storage.getLoc()).withExtra("type", storage.getType()).get();
 				}
@@ -252,7 +253,7 @@ public class SpringBeanManager {
 				ls.setAgentId(agentProperties.getAgentId());
 				registerer.register();
 			} else if (StorageType.AZUREBLOB.equals(storage.getType())){
-				BeanReqisterer<ABStorage> registerer = new BeanReqisterer<>(storage.getName(), ABStorage.class, () -> new ABStorage());
+				BeanReqisterer<ABStorage> registerer = new BeanReqisterer<>(AgentBeanNames.storage(storage.getName()), ABStorage.class, () -> new ABStorage());
 				if(!storage.isActive()){
 					registerer.destroy();
 					return;
@@ -260,7 +261,7 @@ public class SpringBeanManager {
 				ABStorage ls = registerer.getBean();
 				ls.setName(storage.getName());
 				try{
-					AzureBlobDrive azureDrive = beanFactory.getBean(storage.getLoc(), AzureBlobDrive.class);
+					AzureBlobDrive azureDrive = beanFactory.getBean(AgentBeanNames.drive(storage.getLoc()), AzureBlobDrive.class);
 					ls.setAzureBlobDrive(azureDrive);
 					AzureBlobStorage abStorage = new AzureBlobStorage(azureDrive);
 					abStorage.setName(storage.getName());
@@ -277,7 +278,7 @@ public class SpringBeanManager {
 				}
 				registerer.register();
 			} else if (StorageType.AWSS3.equals(storage.getType())){
-				BeanReqisterer<AWS3Storage> registerer = new BeanReqisterer<>(storage.getName(), AWS3Storage.class, () -> new AWS3Storage());
+				BeanReqisterer<AWS3Storage> registerer = new BeanReqisterer<>(AgentBeanNames.storage(storage.getName()), AWS3Storage.class, () -> new AWS3Storage());
 				if(!storage.isActive()){
 					registerer.destroy();
 					return;
@@ -285,7 +286,7 @@ public class SpringBeanManager {
 				AWS3Storage ls = registerer.getBean();
 				ls.setName(storage.getName());
 				try{
-					AWSS3Drive awsS3Drive = beanFactory.getBean(storage.getLoc(), AWSS3Drive.class);
+					AWSS3Drive awsS3Drive = beanFactory.getBean(AgentBeanNames.drive(storage.getLoc()), AWSS3Drive.class);
 					ls.setAwsS3Drive(awsS3Drive);
 					AWSS3Storage awsS3Storage = new AWSS3Storage(awsS3Drive);
 					awsS3Storage.setRootPath(storage.getRootPath());
@@ -323,6 +324,9 @@ public class SpringBeanManager {
 		}
 		public T getBean(){
 			if(beanFactory.containsBean(name)){
+				if(!beanFactory.isTypeMatch(name, clazz)){
+					throw Exceptions.server("agent-bean-type-mismatch").withExtra("beanName", name).withExtra("expectedType", clazz.getSimpleName()).get();
+				}
 				bean = beanFactory.getBean(name, clazz);
 			}else{
 				bean = instanceSupplier.get();
