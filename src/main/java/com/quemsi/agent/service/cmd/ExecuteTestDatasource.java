@@ -10,6 +10,7 @@ import com.quemsi.agent.api.ApiManager;
 import com.quemsi.agent.service.AgentBatchedLogger;
 import com.quemsi.commons.util.LogMessage;
 import com.quemsi.commons.util.StringUtils;
+import com.quemsi.model.dto.DatasourcePermissionReport;
 import com.quemsi.model.dto.agent.TestDatasource;
 import com.quemsi.model.dto.agent.onapi.TestDatasourceResult;
 import com.quemsi.model.flow.db.DataSourceFactory;
@@ -54,11 +55,13 @@ public class ExecuteTestDatasource {
                 factory.setSchemas(cmd.getDatasource().getSchemas());
                 factory.setUsername(username);
                 factory.setPassword(password);
+                factory.setReadOnly(cmd.getDatasource().isReadOnly());
                 
                 boolean reachable = factory.healthCheck();
                 result.setSuccess(reachable);
                 if(reachable){
                     result.setMessage("connection-succeded");
+                    attachPermissions(factory, result);
                 } else {
                     result.setMessage("connection-unreachable");
                 }
@@ -88,5 +91,15 @@ public class ExecuteTestDatasource {
             result.setErrorMessage(ex.getMessage());
         }
         apiManager.send(result);
+    }
+
+    private void attachPermissions(DataSourceFactory factory, TestDatasourceResult result) {
+        try {
+            result.setPermissions(factory.inspectPermissions());
+        } catch (Exception ex) {
+            result.setPermissions(DatasourcePermissionReport.builder()
+                    .note("Could not check permissions: " + ex.getMessage())
+                    .build());
+        }
     }
 }
