@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import com.quemsi.model.flow.db.stats.TableStatsSnapshot;
+
 import org.springframework.stereotype.Component;
 
 import com.quemsi.commons.util.Exceptions;
@@ -54,7 +56,12 @@ public class BuilderSessionRegistry {
         }
     }
 
+    public record BrowseTotal(long total, boolean estimated) {
+    }
+
     private final ConcurrentHashMap<String, ActiveSession> sessions = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, TableStatsSnapshot> tableStats = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, ConcurrentHashMap<String, BrowseTotal>> browseTotals = new ConcurrentHashMap<>();
 
     public ActiveSession putFromOpen(BuilderSessionOpenPayload payload, Instant expiresAt) {
         String browserToken = newToken();
@@ -109,7 +116,33 @@ public class BuilderSessionRegistry {
                 (id, existing) -> existing.withArchive(archive, dataPackage, tables, model));
     }
 
+    public void rememberTableStats(String sessionId, TableStatsSnapshot stats) {
+        if (sessionId == null || stats == null) {
+            return;
+        }
+        tableStats.put(sessionId, stats);
+    }
+
+    public TableStatsSnapshot tableStats(String sessionId) {
+        return tableStats.get(sessionId);
+    }
+
+    public BrowseTotal browseTotal(String sessionId, String key) {
+        ConcurrentHashMap<String, BrowseTotal> totals = browseTotals.get(sessionId);
+        return totals != null ? totals.get(key) : null;
+    }
+
+    public void rememberBrowseTotal(String sessionId, String key, long total, boolean estimated) {
+        if (sessionId == null || key == null || total < 0) {
+            return;
+        }
+        browseTotals.computeIfAbsent(sessionId, id -> new ConcurrentHashMap<>())
+                .put(key, new BrowseTotal(total, estimated));
+    }
+
     public void remove(String sessionId) {
+        tableStats.remove(sessionId);
+        browseTotals.remove(sessionId);
         ActiveSession removed = sessions.remove(sessionId);
         if (removed == null) {
             return;

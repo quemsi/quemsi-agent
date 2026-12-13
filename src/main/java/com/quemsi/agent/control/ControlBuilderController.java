@@ -31,6 +31,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.quemsi.agent.api.ApiManager;
 import com.quemsi.agent.control.BuilderSessionRegistry.ActiveSession;
+import com.quemsi.agent.control.BuilderSessionRegistry.BrowseTotal;
 import com.quemsi.agent.service.SpringBeanManager;
 import com.quemsi.commons.util.BaseRuntimeException;
 import com.quemsi.commons.util.Exceptions;
@@ -47,6 +48,10 @@ import com.quemsi.model.flow.Flow;
 import com.quemsi.model.flow.FlowContext;
 import com.quemsi.model.flow.db.DataSourceFactory;
 import com.quemsi.model.flow.db.DMLService;
+import com.quemsi.model.flow.db.stats.CatalogStatsResult;
+import com.quemsi.model.flow.db.stats.TableStat;
+import com.quemsi.model.flow.db.stats.TableStatsAdvisor;
+import com.quemsi.model.flow.db.stats.TableStatsSnapshot;
 import com.quemsi.model.flow.db.sql.DbColumn;
 import com.quemsi.model.flow.db.sql.DbModel;
 import com.quemsi.model.flow.db.sql.DbSequence;
@@ -198,6 +203,131 @@ public class ControlBuilderController {
         result.put("sourceType", model.getSourceType() != null ? model.getSourceType() : "");
         result.put("schemas", schemaNames(model));
         return result;
+    }
+
+    @GetMapping("/api/table-stats")
+    public TableStatsSnapshot tableStats(@RequestParam("sessionId") String sessionId,
+            @RequestParam("token") String token) {
+        ActiveSession session = sessionRegistry.require(sessionId, token);
+        if (session.mode() != BuilderMode.BROWSE) {
+            throw Exceptions.badRequest("builder-mode-unsupported").withExtra("mode", session.mode()).get();
+        }
+        TableStatsSnapshot cached = sessionRegistry.tableStats(sessionId);
+        if (cached != null) {
+            return cached;
+        }
+        ensureModel(session);
+        ActiveSession refreshed = sessionRegistry.require(sessionId, token);
+        TableStatsSnapshot snapshot = loadTableStats(refreshed);
+        sessionRegistry.rememberTableStats(sessionId, snapshot);
+        return snapshot;
+    }
+
+    @GetMapping("/api/table-count")
+    public Map<String, Object> tableCount(@RequestParam("sessionId") String sessionId,
+            @RequestParam("token") String token,
+            @RequestParam("table") String table) {
+        ActiveSession session = sessionRegistry.require(sessionId, token);
+        if (session.mode() != BuilderMode.BROWSE && session.mode() != BuilderMode.SUBSET) {
+            throw Exceptions.badRequest("builder-mode-unsupported").withExtra("mode", session.mode()).get();
+        }
+        if (session.schemaSource() == BuilderSchemaSource.DATA_VERSION
+                || StringUtils.isEmptyOrNull(session.datasourceName())) {
+            throw Exceptions.badRequest("builder-browse-rows-require-live-datasource").get();
+        }
+        if (StringUtils.isEmptyOrNull(table)) {
+            throw Exceptions.badRequest("builder-table-required").get();
+        }
+        DbModel model = ensureModel(session);
+        DbTable dbTable = resolveBrowseRelation(model, table, session.mode());
+        DataSourceFactory ds = resolveDatasource(session.datasourceName());
+        try (DMLService dml = ds.dmlService()) {
+            long exact = dml.countRows(dbTable, 10);
+            sessionRegistry.rememberBrowseTotal(sessionId, browseTotalKey(dbTable.qualifiedName(), ""), exact, false);
+            Map<String, Object> result = new java.util.LinkedHashMap<>();
+            result.put("table", dbTable.qualifiedName());
+            result.put("exactRows", exact);
+            return result;
+        } catch (BaseRuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            throw Exceptions.server("builder-table-count-failed").withCause(e).get();
+        }
+    }
+
+    private TableStatsSnapshot loadTableStats(ActiveSession session) {
+        DbModel model = session.cachedModel();
+        if (session.schemaSource() == BuilderSchemaSource.DATA_VERSION) {
+            return statsFromArchive(session, model);
+        }
+        if (StringUtils.isEmptyOrNull(session.datasourceName())) {
+            return TableStatsAdvisor.assemble(model, List.of(), List.of(), null, null,
+                    "Statistics need a live datasource.");
+        }
+        try {
+            DataSourceFactory ds = resolveDatasource(session.datasourceName());
+            CatalogStatsResult catalog = ds.readCatalogStats(schemasOf(model));
+            return TableStatsAdvisor.assemble(model, catalog.getTables(), List.of(), null, null, catalog.getWarning());
+        } catch (RuntimeException e) {
+            return TableStatsAdvisor.assemble(model, List.of(), List.of(), null, null,
+                    "Catalog statistics were not available.");
+        }
+    }
+
+    private TableStatsSnapshot statsFromArchive(ActiveSession session, DbModel model) {
+        if (session.archive() != null && session.archive().exists(CommonConstants.TABLE_STATS_FILE_NAME)) {
+            try (InputStream in = session.archive().open(CommonConstants.TABLE_STATS_FILE_NAME)) {
+                TableStatsSnapshot stored = objectMapper.readValue(in, TableStatsSnapshot.class);
+                if (stored != null) {
+                    return stored;
+                }
+            } catch (Exception ignored) {
+                /* fall through to schema-only guidance */
+            }
+        }
+        Integer batchSize = model != null ? model.getBatchSize() : null;
+        Integer parallelism = model != null ? model.getParallelism() : null;
+        return TableStatsAdvisor.assemble(model, List.of(), List.of(), batchSize, parallelism,
+                "This backup has no stored table statistics.");
+    }
+
+    private static Set<String> schemasOf(DbModel model) {
+        if (model != null && model.getSchemas() != null && !model.getSchemas().isEmpty()) {
+            return model.getSchemas();
+        }
+        Set<String> names = new LinkedHashSet<>();
+        if (model != null && model.getTables() != null) {
+            for (DbTable table : model.getTables().values()) {
+                if (table != null && table.getSchema() != null && !table.getSchema().isBlank()) {
+                    names.add(table.getSchema().trim());
+                }
+            }
+        }
+        return names;
+    }
+
+    private static String browseTotalKey(String qualified, String where) {
+        return qualified + "\0" + (where == null ? "" : where);
+    }
+
+    private static Long estimateForBrowse(TableStatsSnapshot snapshot, String qualified, boolean[] estimatedFlag) {
+        if (snapshot == null || snapshot.getTables() == null || qualified == null) {
+            return null;
+        }
+        for (TableStat stat : snapshot.getTables()) {
+            if (stat == null || stat.getTable() == null || !stat.getTable().equalsIgnoreCase(qualified)) {
+                continue;
+            }
+            if (stat.getExactRows() != null) {
+                estimatedFlag[0] = false;
+                return stat.getExactRows();
+            }
+            if (stat.getEstimatedRows() != null) {
+                estimatedFlag[0] = true;
+                return stat.getEstimatedRows();
+            }
+        }
+        return null;
     }
 
     @GetMapping("/api/object-detail")
@@ -454,7 +584,29 @@ public class ControlBuilderController {
             if (session.mode() == BuilderMode.SUBSET && !dml.supportsSubset()) {
                 throw Exceptions.badRequest("subset-not-supported-for-datasource").get();
             }
-            SubsetBrowseResult browse = dml.browseRows(dbTable, where, pageSize, page);
+            String totalKey = browseTotalKey(dbTable.qualifiedName(), where);
+            BrowseTotal cachedTotal = sessionRegistry.browseTotal(session.sessionId(), totalKey);
+            Long knownTotal = cachedTotal != null ? cachedTotal.total() : null;
+            boolean totalEstimated = cachedTotal != null && cachedTotal.estimated();
+            if (knownTotal == null && session.mode() == BuilderMode.BROWSE && StringUtils.isEmptyOrNull(where)) {
+                boolean[] estimatedFlag = { false };
+                Long estimate = estimateForBrowse(sessionRegistry.tableStats(session.sessionId()),
+                        dbTable.qualifiedName(), estimatedFlag);
+                if (estimate != null) {
+                    knownTotal = estimate;
+                    totalEstimated = estimatedFlag[0];
+                }
+            }
+            boolean countIfUnknown = knownTotal == null
+                    && !(session.mode() == BuilderMode.BROWSE && StringUtils.isEmptyOrNull(where));
+            SubsetBrowseResult browse = dml.browseRows(dbTable, where, pageSize, page, knownTotal, countIfUnknown);
+            if (browse.getTotalCount() >= 0) {
+                boolean estimated = knownTotal != null && totalEstimated && browse.getTotalCount() == knownTotal;
+                sessionRegistry.rememberBrowseTotal(session.sessionId(), totalKey, browse.getTotalCount(), estimated);
+                totalEstimated = estimated;
+            } else {
+                totalEstimated = false;
+            }
             List<Map<String, Object>> rows = new ArrayList<>();
             if (browse.getRows() != null) {
                 for (SubsetBrowseResult.BrowseRow row : browse.getRows()) {
@@ -470,6 +622,7 @@ public class ControlBuilderController {
             result.put("pkColumns", dbTable.getPkColumnNames() != null ? List.copyOf(dbTable.getPkColumnNames()) : List.of());
             result.put("rows", rows);
             result.put("totalCount", browse.getTotalCount());
+            result.put("totalEstimated", totalEstimated);
             result.put("page", browse.getPage());
             result.put("pageSize", browse.getPageSize());
             return result;

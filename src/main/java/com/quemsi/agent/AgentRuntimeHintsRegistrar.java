@@ -72,6 +72,8 @@ import com.quemsi.model.dto.agent.onapi.VersionDeleted;
 import com.quemsi.model.flow.subset.SubsetConfig;
 import com.quemsi.model.flow.subset.SubsetDriver;
 import com.quemsi.model.flow.subset.SubsetPlan;
+import com.quemsi.model.flow.db.stats.TableStat;
+import com.quemsi.model.flow.db.stats.TableStatsSnapshot;
 import com.quemsi.model.flow.subset.SubsetSnapshot;
 import com.quemsi.model.flow.db.mongodb.DDLServiceMongo;
 import com.quemsi.model.flow.db.mongodb.DMLServiceMongo;
@@ -223,6 +225,8 @@ public class AgentRuntimeHintsRegistrar implements RuntimeHintsRegistrar{
             .registerType(DataVersionSummary.class)
             .registerType(DatasourceType.class)
             .registerType(SubsetSnapshot.class)
+            .registerType(TableStatsSnapshot.class)
+            .registerType(TableStat.class)
             .registerType(SubsetConfig.class)
             .registerType(SubsetDriver.class)
             .registerType(SubsetPlan.SubsetTableSummary.class)

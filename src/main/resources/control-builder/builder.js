@@ -892,6 +892,9 @@
     let browseTotal = 0;
     let browsePageSize = 50;
     let browseColumns = [];
+    /** @type {Map<string, object>} */
+    let statsByName = new Map();
+    let lastDetail = null;
 
     function sortLocale(a, b) {
       return String(a).localeCompare(String(b), undefined, { sensitivity: "base", numeric: true });
@@ -923,7 +926,20 @@
           if (active && active.kind === o.kind && active.name === o.name) {
             row.classList.add("active");
           }
-          row.textContent = o.name;
+          const name = document.createElement("span");
+          name.className = "browse-tree-name";
+          name.textContent = o.name;
+          row.appendChild(name);
+          if (o.kind === "table") {
+            const stat = statFor(o.name);
+            const label = stat ? formatStatShort(stat) : "";
+            if (label) {
+              const meta = document.createElement("span");
+              meta.className = "browse-tree-stat";
+              meta.textContent = label;
+              row.appendChild(meta);
+            }
+          }
           row.addEventListener("click", () => selectObject(o.kind, o.name));
           els.browseTree.appendChild(row);
         });
@@ -938,9 +954,82 @@
         .replace(/"/g, "&quot;");
     }
 
+    function statFor(name) {
+      if (!name) return null;
+      return statsByName.get(name) || statsByName.get(String(name).toLowerCase()) || null;
+    }
+
+    function formatCount(n) {
+      const v = Number(n);
+      if (!Number.isFinite(v)) return "";
+      if (Math.abs(v) >= 1e9) return (v / 1e9).toFixed(1).replace(/\.0$/, "") + "B";
+      if (Math.abs(v) >= 1e6) return (v / 1e6).toFixed(1).replace(/\.0$/, "") + "M";
+      if (Math.abs(v) >= 1e3) return (v / 1e3).toFixed(1).replace(/\.0$/, "") + "k";
+      return String(v);
+    }
+
+    function formatBytes(n) {
+      const v = Number(n);
+      if (!Number.isFinite(v) || v < 0) return "";
+      const units = ["B", "KB", "MB", "GB", "TB"];
+      let i = 0;
+      let x = v;
+      while (x >= 1024 && i < units.length - 1) {
+        x /= 1024;
+        i += 1;
+      }
+      const digits = x >= 10 || i === 0 ? 0 : 1;
+      return x.toFixed(digits) + " " + units[i];
+    }
+
+    function formatStatShort(stat) {
+      const rows = stat.exactRows != null ? stat.exactRows : stat.estimatedRows;
+      const bytes = stat.writtenBytes != null ? stat.writtenBytes : stat.estimatedBytes;
+      const estimated = stat.exactRows == null && stat.writtenBytes == null;
+      const bits = [];
+      if (rows != null) bits.push((estimated ? "~" : "") + formatCount(rows));
+      if (bytes != null) bits.push((stat.writtenBytes == null && stat.estimatedBytes != null ? "~" : "") + formatBytes(bytes));
+      return bits.join(" · ");
+    }
+
     function renderDetail(detail) {
+      lastDetail = detail;
       els.browseDetailTitle.textContent = detail.qualified || detail.name || "Object";
       const parts = [];
+      const stat = detail.kind === "table" ? statFor(detail.qualified || detail.name) : null;
+      if (stat) {
+        const rows = stat.exactRows != null ? stat.exactRows : stat.estimatedRows;
+        const bytes = stat.writtenBytes != null ? stat.writtenBytes : stat.estimatedBytes;
+        const rowLabel = stat.exactRows != null ? "Rows" : "Estimated rows";
+        const sizeLabel = stat.writtenBytes != null ? "Written size" : "Estimated size";
+        parts.push("<dl class='browse-dl'>");
+        if (rows != null) {
+          parts.push("<dt>" + escapeHtml(rowLabel) + "</dt><dd>" + escapeHtml(formatCount(rows)) + "</dd>");
+        }
+        if (bytes != null) {
+          parts.push("<dt>" + escapeHtml(sizeLabel) + "</dt><dd>" + escapeHtml(formatBytes(bytes)) + "</dd>");
+        }
+        if (stat.avgRowBytes != null) {
+          parts.push("<dt>Avg row</dt><dd>" + escapeHtml(formatBytes(stat.avgRowBytes)) + "</dd>");
+        }
+        if (stat.suggestedBatchSize != null) {
+          parts.push(
+            "<dt>Suggested batch</dt><dd>" + escapeHtml(formatCount(stat.suggestedBatchSize)) + " rows</dd>"
+          );
+        }
+        parts.push(
+          "<dt>Primary key</dt><dd>" + (stat.hasPrimaryKey ? "Yes" : "No") + "</dd>"
+        );
+        parts.push("</dl>");
+        if (stat.hint) {
+          parts.push("<p class='meta'>" + escapeHtml(stat.hint) + "</p>");
+        }
+        if (liveRows) {
+          parts.push(
+            "<p class='meta'><button type='button' class='btn secondary' id='browseExactCount'>Exact count</button></p>"
+          );
+        }
+      }
       if (detail.kind === "sequence") {
         parts.push("<dl class='browse-dl'>");
         [
@@ -1032,6 +1121,40 @@
         parts.push("</ul>");
       }
       els.browseDetailBody.innerHTML = parts.join("") || "<p class='meta'>No details.</p>";
+      const exactBtn = document.getElementById("browseExactCount");
+      if (exactBtn && detail.kind === "table") {
+        const tableName = detail.qualified || detail.name;
+        exactBtn.addEventListener("click", () => loadExactCount(tableName, exactBtn));
+      }
+    }
+
+    async function loadExactCount(tableName, button) {
+      button.disabled = true;
+      const previous = button.textContent;
+      button.textContent = "Counting…";
+      try {
+        const res = await fetch(
+          "/control/builder/api/table-count?" + authQuery() + "&table=" + encodeURIComponent(tableName)
+        );
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.messageId || "Count failed (" + res.status + ")");
+        }
+        const key = data.table || tableName;
+        const existing = statFor(key) || statFor(tableName) || { table: key, source: "catalog" };
+        const next = Object.assign({}, existing, {
+          exactRows: data.exactRows,
+          table: key,
+        });
+        statsByName.set(key, next);
+        statsByName.set(String(key).toLowerCase(), next);
+        renderTree();
+        if (lastDetail) renderDetail(lastDetail);
+      } catch (e) {
+        button.disabled = false;
+        button.textContent = previous;
+        setStatus(els.browseRowsStatus, e.message || String(e), true);
+      }
     }
 
     function clearGrid() {
@@ -1068,12 +1191,19 @@
         els.browseGridBody.appendChild(tr);
       });
 
-      const totalPages = browsePageSize > 0 ? Math.max(1, Math.ceil(browseTotal / browsePageSize)) : 1;
+      const unknownTotal = !Number.isFinite(browseTotal) || browseTotal < 0;
       els.browsePager.hidden = false;
-      els.browsePageLabel.textContent =
-        "Page " + (browsePage + 1) + " / " + totalPages + " · " + browseTotal + " row(s)";
       els.browsePrevPage.disabled = browsePage <= 0;
-      els.browseNextPage.disabled = browsePage + 1 >= totalPages;
+      if (unknownTotal) {
+        els.browsePageLabel.textContent = "Page " + (browsePage + 1);
+        els.browseNextPage.disabled = (data.rows || []).length < browsePageSize;
+      } else {
+        const totalPages = browsePageSize > 0 ? Math.max(1, Math.ceil(browseTotal / browsePageSize)) : 1;
+        const estimateNote = data.totalEstimated ? " · estimated" : "";
+        els.browsePageLabel.textContent =
+          "Page " + (browsePage + 1) + " / " + totalPages + " · " + browseTotal + " row(s)" + estimateNote;
+        els.browseNextPage.disabled = browsePage + 1 >= totalPages;
+      }
       setStatus(
         els.browseRowsStatus,
         (data.rows || []).length + " row(s) on this page"
@@ -1208,6 +1338,7 @@
             (sourceType ? " · " + sourceType : "")
         );
         renderTree();
+        loadTableStats();
         const focusKind = (draft.focusKind || "table").toLowerCase();
         const focusTable = draft.focusTable ? String(draft.focusTable) : "";
         if (focusTable) {
@@ -1222,6 +1353,31 @@
         setStatus(els.browseStatus, e.message || String(e), true);
       }
     })();
+
+    async function loadTableStats() {
+      try {
+        const res = await fetch("/control/builder/api/table-stats?" + authQuery());
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          return;
+        }
+        statsByName = new Map();
+        (data.tables || []).forEach((stat) => {
+          if (!stat || !stat.table) return;
+          statsByName.set(stat.table, stat);
+          statsByName.set(String(stat.table).toLowerCase(), stat);
+        });
+        renderTree();
+        if (lastDetail && lastDetail.kind === "table") {
+          renderDetail(lastDetail);
+        }
+        if (data.warning && els.browseStatus && !els.browseStatus.classList.contains("error")) {
+          els.browseStatus.textContent = els.browseStatus.textContent + " · " + data.warning;
+        }
+      } catch (e) {
+        /* schema stays usable when statistics are unavailable */
+      }
+    }
   }
 
   /* ---------- Subset ---------- */

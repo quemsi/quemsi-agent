@@ -581,7 +581,10 @@ body:has(.wrap.seq-wide) {
   z-index: 1;
 }
 button.browse-tree-item {
-  display: block;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
   width: 100%;
   text-align: left;
   background: transparent;
@@ -589,6 +592,17 @@ button.browse-tree-item {
   border-bottom: 1px solid var(--border, #e5e5e5);
   font: inherit;
   cursor: pointer;
+}
+.browse-tree-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.browse-tree-stat {
+  flex: 0 0 auto;
+  color: var(--muted, #666);
+  font-size: 0.75rem;
+  white-space: nowrap;
 }
 button.browse-tree-item.active {
   background: var(--row-active, #eef4ff);
