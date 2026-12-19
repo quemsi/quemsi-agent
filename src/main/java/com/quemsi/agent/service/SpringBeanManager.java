@@ -32,12 +32,20 @@ import com.quemsi.model.flow.db.mysql.DataSourceFactoryMySql;
 import com.quemsi.model.flow.db.oracle.DatasourceFactoryOracle;
 import com.quemsi.model.flow.db.postgres.DatasourceFactoryPostgres;
 import com.quemsi.model.flow.db.sqlserver.DatasourceFactorySqlserver;
+import com.quemsi.agent.service.remote.FtpRemoteFileClient;
+import com.quemsi.agent.service.remote.SftpRemoteFileClient;
+import com.quemsi.model.dto.FtpTlsMode;
+import com.quemsi.model.dto.SftpAuthType;
 import com.quemsi.model.flow.out.ABStorage;
 import com.quemsi.model.flow.out.AWS3Storage;
 import com.quemsi.model.flow.out.AWSS3Drive;
 import com.quemsi.model.flow.out.AzureBlobDrive;
+import com.quemsi.model.flow.out.FtpDrive;
+import com.quemsi.model.flow.out.FtpStorage;
 import com.quemsi.model.flow.out.LStorage;
 import com.quemsi.model.flow.out.LocalDrive;
+import com.quemsi.model.flow.out.SftpDrive;
+import com.quemsi.model.flow.out.SftpStorage;
 import com.quemsi.model.flow.out.Storage;
 
 @Service
@@ -137,7 +145,7 @@ public class SpringBeanManager {
 	}
 	
 	public void registerLocalDrive(AgentModel.LocalDrive localDrive) {
-		BeanReqisterer<LocalDrive> registerer = new BeanReqisterer<>(AgentBeanNames.drive(localDrive.getName()), LocalDrive.class, () -> new LocalDrive());
+		BeanReqisterer<LocalDrive> registerer = new BeanReqisterer<>(AgentBeanNames.localDrive(localDrive.getName()), LocalDrive.class, () -> new LocalDrive());
 		if(!localDrive.isActive()){
 			registerer.destroy();
 			return;
@@ -219,6 +227,92 @@ public class SpringBeanManager {
 		registerer.register();
 	}
 
+	public void registerSftpDrive(AgentModel.SftpDrive sftpDrive) {
+		BeanReqisterer<SftpDrive> registerer = new BeanReqisterer<>(AgentBeanNames.drive(sftpDrive.getName()), SftpDrive.class, () -> new SftpDrive());
+		if(!sftpDrive.isActive()){
+			registerer.destroy();
+			return;
+		}
+		SftpDrive drive = registerer.getBean();
+		drive.setName(sftpDrive.getName());
+		drive.setHost(sftpDrive.getHost());
+		drive.setPort(sftpDrive.getPort() > 0 ? sftpDrive.getPort() : 22);
+		drive.setAuthType(sftpDrive.getAuthType() == null ? SftpAuthType.PASSWORD : sftpDrive.getAuthType());
+		drive.setHostKeyFingerprint(sftpDrive.getHostKeyFingerprint());
+		drive.setStorageRoot(sftpDrive.getStorageRoot());
+		drive.setUseEnvVar(sftpDrive.isUseEnvVar());
+		if(sftpDrive.isUseEnvVar()){
+			Environment environment = context.getEnvironment();
+			if (agentBatchedLogger != null) {
+				agentBatchedLogger.logDebug(null, null, LogMessage.debug("sftp env {}",
+					SecretMask.envStatus(sftpDrive.getUsername(), environment.containsProperty(sftpDrive.getUsername()))));
+			}
+			drive.setUsername(environment.getProperty(sftpDrive.getUsername()));
+			drive.setPassword(resolveEnv(environment, sftpDrive.getPassword()));
+			drive.setPrivateKey(resolveEnv(environment, sftpDrive.getPrivateKey()));
+			drive.setPassphrase(resolveEnv(environment, sftpDrive.getPassphrase()));
+			boolean missingAuth = drive.getAuthType() == SftpAuthType.PRIVATE_KEY
+					? StringUtils.isEmptyOrNull(drive.getPrivateKey())
+					: StringUtils.isEmptyOrNull(drive.getPassword());
+			if(StringUtils.isEmptyOrNull(drive.getUsername()) || missingAuth){
+				BaseRuntimeException ex = Exceptions.badRequest("environment-vars-not-set").withExtra("vars", sftpDrive.getUsername()).get();
+				apiClient.send(NotifyError.builder().entityType("sftp-storage").entityName(sftpDrive.getName()).exception(ex).build());
+				ex.printStackTrace();
+			}
+		}else{
+			drive.setUsername(sftpDrive.getUsername());
+			drive.setPassword(sftpDrive.getPassword());
+			drive.setPrivateKey(sftpDrive.getPrivateKey());
+			drive.setPassphrase(sftpDrive.getPassphrase());
+		}
+		drive.setCapacity(sftpDrive.getCapacity());
+		drive.setUsedSize(sftpDrive.getUsedSize());
+		registerer.register();
+	}
+
+	public void registerFtpDrive(AgentModel.FtpDrive ftpDrive) {
+		BeanReqisterer<FtpDrive> registerer = new BeanReqisterer<>(AgentBeanNames.drive(ftpDrive.getName()), FtpDrive.class, () -> new FtpDrive());
+		if(!ftpDrive.isActive()){
+			registerer.destroy();
+			return;
+		}
+		FtpDrive drive = registerer.getBean();
+		drive.setName(ftpDrive.getName());
+		drive.setHost(ftpDrive.getHost());
+		FtpTlsMode tlsMode = ftpDrive.getTlsMode() == null ? FtpTlsMode.NONE : ftpDrive.getTlsMode();
+		drive.setTlsMode(tlsMode);
+		drive.setPort(ftpDrive.getPort() > 0 ? ftpDrive.getPort() : (tlsMode == FtpTlsMode.IMPLICIT ? 990 : 21));
+		drive.setPassiveMode(ftpDrive.isPassiveMode());
+		drive.setStorageRoot(ftpDrive.getStorageRoot());
+		drive.setUseEnvVar(ftpDrive.isUseEnvVar());
+		if(ftpDrive.isUseEnvVar()){
+			Environment environment = context.getEnvironment();
+			if (agentBatchedLogger != null) {
+				agentBatchedLogger.logDebug(null, null, LogMessage.debug("ftp env {}",
+					SecretMask.envStatus(ftpDrive.getUsername(), environment.containsProperty(ftpDrive.getUsername()))));
+				agentBatchedLogger.logDebug(null, null, LogMessage.debug("ftp env {}",
+					SecretMask.envStatus(ftpDrive.getPassword(), environment.containsProperty(ftpDrive.getPassword()))));
+			}
+			drive.setUsername(environment.getProperty(ftpDrive.getUsername()));
+			drive.setPassword(environment.getProperty(ftpDrive.getPassword()));
+			if(StringUtils.isEmptyOrNull(drive.getUsername()) || StringUtils.isEmptyOrNull(drive.getPassword())){
+				BaseRuntimeException ex = Exceptions.badRequest("environment-vars-not-set").withExtra("vars", ftpDrive.getUsername() + "," + ftpDrive.getPassword()).get();
+				apiClient.send(NotifyError.builder().entityType("ftp-storage").entityName(ftpDrive.getName()).exception(ex).build());
+				ex.printStackTrace();
+			}
+		}else{
+			drive.setUsername(ftpDrive.getUsername());
+			drive.setPassword(ftpDrive.getPassword());
+		}
+		drive.setCapacity(ftpDrive.getCapacity());
+		drive.setUsedSize(ftpDrive.getUsedSize());
+		registerer.register();
+	}
+
+	private String resolveEnv(Environment environment, String name) {
+		return StringUtils.isEmptyOrNull(name) ? name : environment.getProperty(name);
+	}
+
 	public List<Storage> findStorages(){
 		return List.copyOf(beanFactory.getBeansOfType(Storage.class).values());
 	}
@@ -238,7 +332,7 @@ public class SpringBeanManager {
 				LStorage ls = registerer.getBean();
 				ls.setName(storage.getName());
 				try{
-					ls.setLocalDrive(beanFactory.getBean(AgentBeanNames.drive(storage.getLoc()), LocalDrive.class));
+					ls.setLocalDrive(beanFactory.getBean(AgentBeanNames.localDrive(storage.getLoc()), LocalDrive.class));
 				}catch(NoSuchBeanDefinitionException e){
 					throw Exceptions.server("not-existing-drive").withExtra("storageName", storage.getName()).withExtra("driveName", storage.getLoc()).withExtra("type", storage.getType()).get();
 				}
@@ -296,6 +390,54 @@ public class SpringBeanManager {
 					awsS3Storage.setUtil(context.getBean(FileNameUtil.class));
 					awsS3Storage.setAgentBatchedLogger(agentBatchedLogger);
 					ls.setUnderlyingStorage(awsS3Storage);
+				}catch(NoSuchBeanDefinitionException e){
+					throw Exceptions.server("not-existing-drive").withExtra("storageName", storage.getName()).withExtra("driveName", storage.getLoc()).withExtra("type", storage.getType()).get();
+				}
+				registerer.register();
+			} else if (StorageType.SFTP.equals(storage.getType())){
+				BeanReqisterer<SftpStorage> registerer = new BeanReqisterer<>(AgentBeanNames.storage(storage.getName()), SftpStorage.class, () -> new SftpStorage());
+				if(!storage.isActive()){
+					registerer.destroy();
+					return;
+				}
+				SftpStorage ls = registerer.getBean();
+				ls.setName(storage.getName());
+				try{
+					SftpDrive sftpDrive = beanFactory.getBean(AgentBeanNames.drive(storage.getLoc()), SftpDrive.class);
+					ls.setSftpDrive(sftpDrive);
+					RemoteFileStorage remote = new RemoteFileStorage(storage.getName(), sftpDrive.getStorageRoot(), "SFTP",
+							new SftpRemoteFileClient(sftpDrive));
+					remote.setRootPath(storage.getRootPath());
+					remote.setCapacity(storage.getCapacity());
+					remote.setUsedSize(storage.getUsedSize());
+					remote.setRetentionPolicy(storage.getRetentionPolicy());
+					remote.setUtil(context.getBean(FileNameUtil.class));
+					remote.setAgentBatchedLogger(agentBatchedLogger);
+					ls.setUnderlyingStorage(remote);
+				}catch(NoSuchBeanDefinitionException e){
+					throw Exceptions.server("not-existing-drive").withExtra("storageName", storage.getName()).withExtra("driveName", storage.getLoc()).withExtra("type", storage.getType()).get();
+				}
+				registerer.register();
+			} else if (StorageType.FTP.equals(storage.getType())){
+				BeanReqisterer<FtpStorage> registerer = new BeanReqisterer<>(AgentBeanNames.storage(storage.getName()), FtpStorage.class, () -> new FtpStorage());
+				if(!storage.isActive()){
+					registerer.destroy();
+					return;
+				}
+				FtpStorage ls = registerer.getBean();
+				ls.setName(storage.getName());
+				try{
+					FtpDrive ftpDrive = beanFactory.getBean(AgentBeanNames.drive(storage.getLoc()), FtpDrive.class);
+					ls.setFtpDrive(ftpDrive);
+					RemoteFileStorage remote = new RemoteFileStorage(storage.getName(), ftpDrive.getStorageRoot(), "FTP",
+							new FtpRemoteFileClient(ftpDrive));
+					remote.setRootPath(storage.getRootPath());
+					remote.setCapacity(storage.getCapacity());
+					remote.setUsedSize(storage.getUsedSize());
+					remote.setRetentionPolicy(storage.getRetentionPolicy());
+					remote.setUtil(context.getBean(FileNameUtil.class));
+					remote.setAgentBatchedLogger(agentBatchedLogger);
+					ls.setUnderlyingStorage(remote);
 				}catch(NoSuchBeanDefinitionException e){
 					throw Exceptions.server("not-existing-drive").withExtra("storageName", storage.getName()).withExtra("driveName", storage.getLoc()).withExtra("type", storage.getType()).get();
 				}

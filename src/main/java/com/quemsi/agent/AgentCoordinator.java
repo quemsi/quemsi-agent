@@ -37,7 +37,9 @@ import com.quemsi.model.dto.agent.TestAWSS3Drive;
 import com.quemsi.model.dto.agent.TestAzureBlobDrive;
 import com.quemsi.model.dto.agent.TestDatasource;
 import com.quemsi.model.dto.agent.TestFolderAccess;
+import com.quemsi.model.dto.agent.TestFtpDrive;
 import com.quemsi.model.dto.agent.TestRedis;
+import com.quemsi.model.dto.agent.TestSftpDrive;
 import com.quemsi.model.dto.agent.UpdateAgentModel;
 import com.quemsi.model.dto.agent.VersionDeleteRequest;
 import com.quemsi.model.util.CredentialLogSanitizer;
@@ -114,6 +116,12 @@ public class AgentCoordinator {
         }
         if(model.getAwsS3Drives() != null){
             model.getAwsS3Drives().forEach(a -> beanManager.registerAWSS3Drive(a));
+        }
+        if(model.getSftpDrives() != null){
+            model.getSftpDrives().forEach(a -> beanManager.registerSftpDrive(a));
+        }
+        if(model.getFtpDrives() != null){
+            model.getFtpDrives().forEach(a -> beanManager.registerFtpDrive(a));
         }
         if(model.getStorages() != null){
             model.getStorages().forEach(s -> beanManager.registerStroge(s));
@@ -254,6 +262,10 @@ public class AgentCoordinator {
                 commandExecutor.execute(testAzureBlobDrive);
             } else if(command instanceof TestAWSS3Drive testAWSS3Drive){
                 commandExecutor.execute(testAWSS3Drive);
+            } else if(command instanceof TestSftpDrive testSftpDrive){
+                commandExecutor.execute(testSftpDrive);
+            } else if(command instanceof TestFtpDrive testFtpDrive){
+                commandExecutor.execute(testFtpDrive);
             } else if(command instanceof TestRedis testRedis){
                 commandExecutor.execute(testRedis);
             } else {
@@ -344,6 +356,12 @@ public class AgentCoordinator {
             }
             if (command instanceof TestAWSS3Drive testAws) {
                 return CredentialLogSanitizer.copyMasked(testAws);
+            }
+            if (command instanceof TestSftpDrive testSftp) {
+                return CredentialLogSanitizer.copyMasked(testSftp);
+            }
+            if (command instanceof TestFtpDrive testFtp) {
+                return CredentialLogSanitizer.copyMasked(testFtp);
             }
             if (command instanceof TestAzureBlobDrive testAzure) {
                 return CredentialLogSanitizer.copyMasked(testAzure);

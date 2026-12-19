@@ -27,7 +27,9 @@ import com.quemsi.agent.service.cmd.ExecuteTestAWSS3Drive;
 import com.quemsi.agent.service.cmd.ExecuteTestAzureBlobDrive;
 import com.quemsi.agent.service.cmd.ExecuteTestDatasource;
 import com.quemsi.agent.service.cmd.ExecuteTestFolderAccess;
+import com.quemsi.agent.service.cmd.ExecuteTestFtpDrive;
 import com.quemsi.agent.service.cmd.ExecuteTestRedis;
+import com.quemsi.agent.service.cmd.ExecuteTestSftpDrive;
 import com.quemsi.agent.service.cmd.ExecutePreviewSubset;
 import com.quemsi.agent.service.cmd.ExecuteVersionDeleteRequest;
 import com.quemsi.commons.util.ApacheDurationDeserializer;
@@ -127,6 +129,16 @@ public class GeneralConfig {
 	@Bean
 	public ExecuteTestAWSS3Drive executeTestAWSS3Drive(){
 		return new ExecuteTestAWSS3Drive();
+	}
+
+	@Bean
+	public ExecuteTestSftpDrive executeTestSftpDrive(){
+		return new ExecuteTestSftpDrive();
+	}
+
+	@Bean
+	public ExecuteTestFtpDrive executeTestFtpDrive(){
+		return new ExecuteTestFtpDrive();
 	}
 
 	@Bean

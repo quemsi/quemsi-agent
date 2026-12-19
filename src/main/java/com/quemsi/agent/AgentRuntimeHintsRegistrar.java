@@ -36,6 +36,8 @@ import com.quemsi.model.dto.MaskColumn;
 import com.quemsi.model.dto.MaskType;
 import com.quemsi.model.dto.NamedEntityReference;
 import com.quemsi.model.dto.ObjectReference;
+import com.quemsi.model.dto.FtpTlsMode;
+import com.quemsi.model.dto.SftpAuthType;
 import com.quemsi.model.dto.StorageType;
 import com.quemsi.model.dto.Tag;
 import com.quemsi.model.dto.TagType;
@@ -56,7 +58,9 @@ import com.quemsi.model.dto.agent.TestAWSS3Drive;
 import com.quemsi.model.dto.agent.TestAzureBlobDrive;
 import com.quemsi.model.dto.agent.TestDatasource;
 import com.quemsi.model.dto.agent.TestFolderAccess;
+import com.quemsi.model.dto.agent.TestFtpDrive;
 import com.quemsi.model.dto.agent.TestRedis;
+import com.quemsi.model.dto.agent.TestSftpDrive;
 import com.quemsi.model.dto.agent.UpdateAgentModel;
 import com.quemsi.model.dto.agent.VersionDeleteRequest;
 import com.quemsi.model.dto.agent.onapi.NotifyError;
@@ -67,7 +71,9 @@ import com.quemsi.model.dto.agent.onapi.TestAWSS3DriveResult;
 import com.quemsi.model.dto.agent.onapi.TestAzureBlobDriveResult;
 import com.quemsi.model.dto.agent.onapi.TestDatasourceResult;
 import com.quemsi.model.dto.agent.onapi.TestFolderAccessResult;
+import com.quemsi.model.dto.agent.onapi.TestFtpDriveResult;
 import com.quemsi.model.dto.agent.onapi.TestRedisResult;
+import com.quemsi.model.dto.agent.onapi.TestSftpDriveResult;
 import com.quemsi.model.dto.agent.onapi.VersionDeleted;
 import com.quemsi.model.flow.subset.SubsetConfig;
 import com.quemsi.model.flow.subset.SubsetDriver;
@@ -159,6 +165,8 @@ public class AgentRuntimeHintsRegistrar implements RuntimeHintsRegistrar{
             .registerType(PreviewSubset.class, MemberCategory.values())
             .registerType(TestAWSS3Drive.class, MemberCategory.values())
             .registerType(TestAzureBlobDrive.class, MemberCategory.values())
+            .registerType(TestSftpDrive.class, MemberCategory.values())
+            .registerType(TestFtpDrive.class, MemberCategory.values())
             .registerType(TestRedis.class, MemberCategory.values())
             .registerType(VersionDeleteRequest.class, MemberCategory.values())
             .registerType(NotifyError.class, MemberCategory.values())
@@ -166,6 +174,8 @@ public class AgentRuntimeHintsRegistrar implements RuntimeHintsRegistrar{
             .registerType(RetentionCompleted.class, MemberCategory.values())
             .registerType(TestAWSS3DriveResult.class, MemberCategory.values())
             .registerType(TestAzureBlobDriveResult.class, MemberCategory.values())
+            .registerType(TestSftpDriveResult.class, MemberCategory.values())
+            .registerType(TestFtpDriveResult.class, MemberCategory.values())
             .registerType(TestDatasourceResult.class, MemberCategory.values())
             .registerType(PreviewSubsetResult.class, MemberCategory.values())
             .registerType(SubsetPlan.SubsetTableSummary.class, MemberCategory.values())
@@ -217,6 +227,8 @@ public class AgentRuntimeHintsRegistrar implements RuntimeHintsRegistrar{
             .registerType(AgentModel.Timer.class)
             .registerType(AgentModel.AzureBlobDrive.class)
             .registerType(AgentModel.AWSS3Drive.class)
+            .registerType(AgentModel.SftpDrive.class)
+            .registerType(AgentModel.FtpDrive.class)
             .registerType(DataFile.class)
             .registerType(DataFlows.class).registerType(DataFlows.FlowSummary.class)
             .registerType(DataGroup.class)
@@ -235,6 +247,8 @@ public class AgentRuntimeHintsRegistrar implements RuntimeHintsRegistrar{
             .registerType(NamedEntityReference.class)
             .registerType(ObjectReference.class)
             .registerType(StorageType.class)
+            .registerType(SftpAuthType.class)
+            .registerType(FtpTlsMode.class)
             .registerType(Tag.class)
             .registerType(TagType.class)
 
@@ -250,12 +264,16 @@ public class AgentRuntimeHintsRegistrar implements RuntimeHintsRegistrar{
             .registerType(PreviewSubset.class)
             .registerType(TestAWSS3Drive.class)
             .registerType(TestAzureBlobDrive.class)
+            .registerType(TestSftpDrive.class)
+            .registerType(TestFtpDrive.class)
             .registerType(TestRedis.class)
             .registerType(TestDatasourceResult.class)
             .registerType(PreviewSubsetResult.class)
             .registerType(SubsetPlan.SubsetTableSummary.class)
             .registerType(TestAWSS3DriveResult.class)
             .registerType(TestAzureBlobDriveResult.class)
+            .registerType(TestSftpDriveResult.class)
+            .registerType(TestFtpDriveResult.class)
             .registerType(TestRedisResult.class)
             .registerType(TestFolderAccess.class)
             .registerType(TestFolderAccessResult.class)

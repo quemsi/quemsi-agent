@@ -19,6 +19,7 @@ import com.quemsi.model.dto.DatasourceType;
 import com.quemsi.model.dto.StorageType;
 import com.quemsi.model.flow.AgentBeanNames;
 import com.quemsi.model.flow.db.mysql.DataSourceFactoryMySql;
+import com.quemsi.model.flow.out.AWSS3Drive;
 import com.quemsi.model.flow.out.LStorage;
 import com.quemsi.model.flow.out.LocalDrive;
 
@@ -85,7 +86,7 @@ class SpringBeanManagerTest {
 
         assertThat(beanManager.findTimer(NAME).getName()).isEqualTo(NAME);
         assertThat(beanFactory.getBean(AgentBeanNames.datasource(NAME))).isInstanceOf(DataSourceFactoryMySql.class);
-        assertThat(beanFactory.getBean(AgentBeanNames.drive(NAME), LocalDrive.class).getName()).isEqualTo(NAME);
+        assertThat(beanFactory.getBean(AgentBeanNames.localDrive(NAME), LocalDrive.class).getName()).isEqualTo(NAME);
         LStorage registered = (LStorage) beanManager.findStorage(NAME);
         assertThat(registered.getName()).isEqualTo(NAME);
         assertThat(registered.getLocalDrive().getName()).isEqualTo(NAME);
@@ -94,7 +95,40 @@ class SpringBeanManagerTest {
         beanManager.registerStroge(storage);
 
         assertThat(beanFactory.containsBean(AgentBeanNames.storage(NAME))).isFalse();
-        assertThat(beanFactory.getBean(AgentBeanNames.drive(NAME), LocalDrive.class).getName()).isEqualTo(NAME);
+        assertThat(beanFactory.getBean(AgentBeanNames.localDrive(NAME), LocalDrive.class).getName()).isEqualTo(NAME);
         assertThat(beanManager.findTimer(NAME).getName()).isEqualTo(NAME);
+    }
+
+    @Test
+    void localAndGlobalDrivesCanShareLogicalName() {
+        AgentModel.LocalDrive localDrive = new AgentModel.LocalDrive();
+        localDrive.setName(NAME);
+        localDrive.setActive(true);
+        localDrive.setStorageRoot("/tmp/backup");
+        beanManager.registerLocalDrive(localDrive);
+
+        AgentModel.AWSS3Drive awsS3Drive = new AgentModel.AWSS3Drive();
+        awsS3Drive.setName(NAME);
+        awsS3Drive.setActive(true);
+        awsS3Drive.setAccessKey("access");
+        awsS3Drive.setSecretKey("secret");
+        awsS3Drive.setRegion("us-east-1");
+        awsS3Drive.setBucketName("bucket");
+        awsS3Drive.setStorageRoot("/");
+        beanManager.registerAWSS3Drive(awsS3Drive);
+
+        AgentModel.Storage storage = new AgentModel.Storage();
+        storage.setName(NAME);
+        storage.setActive(true);
+        storage.setType(StorageType.LOCAL);
+        storage.setLoc(NAME);
+        storage.setRootPath("root");
+        beanManager.registerStroge(storage);
+
+        assertThat(beanFactory.getBean(AgentBeanNames.localDrive(NAME), LocalDrive.class).getName()).isEqualTo(NAME);
+        assertThat(beanFactory.getBean(AgentBeanNames.drive(NAME), AWSS3Drive.class).getName()).isEqualTo(NAME);
+        LStorage registered = (LStorage) beanManager.findStorage(NAME);
+        assertThat(registered.getLocalDrive().getName()).isEqualTo(NAME);
+        assertThat(registered.getLocalDrive().getStorageRoot()).isEqualTo("/tmp/backup");
     }
 }

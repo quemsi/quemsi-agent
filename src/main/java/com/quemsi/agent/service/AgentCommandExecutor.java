@@ -9,7 +9,9 @@ import com.quemsi.agent.service.cmd.ExecuteTestAWSS3Drive;
 import com.quemsi.agent.service.cmd.ExecuteTestAzureBlobDrive;
 import com.quemsi.agent.service.cmd.ExecuteTestDatasource;
 import com.quemsi.agent.service.cmd.ExecuteTestFolderAccess;
+import com.quemsi.agent.service.cmd.ExecuteTestFtpDrive;
 import com.quemsi.agent.service.cmd.ExecuteTestRedis;
+import com.quemsi.agent.service.cmd.ExecuteTestSftpDrive;
 import com.quemsi.agent.service.cmd.ExecutePreviewSubset;
 import com.quemsi.agent.service.cmd.ExecuteVersionDeleteRequest;
 import com.quemsi.model.dto.agent.ExecuteEphemeralFlow;
@@ -20,7 +22,9 @@ import com.quemsi.model.dto.agent.TestAWSS3Drive;
 import com.quemsi.model.dto.agent.TestAzureBlobDrive;
 import com.quemsi.model.dto.agent.TestDatasource;
 import com.quemsi.model.dto.agent.TestFolderAccess;
+import com.quemsi.model.dto.agent.TestFtpDrive;
 import com.quemsi.model.dto.agent.TestRedis;
+import com.quemsi.model.dto.agent.TestSftpDrive;
 import com.quemsi.model.dto.agent.VersionDeleteRequest;
 
 public class AgentCommandExecutor {
@@ -40,6 +44,10 @@ public class AgentCommandExecutor {
     private ExecuteTestAzureBlobDrive executeTestAzureBlobDrive;
     @Autowired
     private ExecuteTestAWSS3Drive executeTestAWSS3Drive;
+    @Autowired
+    private ExecuteTestSftpDrive executeTestSftpDrive;
+    @Autowired
+    private ExecuteTestFtpDrive executeTestFtpDrive;
     @Autowired
     private ExecuteTestRedis executeTestRedis;
     @Autowired
@@ -71,6 +79,12 @@ public class AgentCommandExecutor {
     }
     public void execute(TestAWSS3Drive cmd){
         executeTestAWSS3Drive.execute(cmd);
+    }
+    public void execute(TestSftpDrive cmd){
+        executeTestSftpDrive.execute(cmd);
+    }
+    public void execute(TestFtpDrive cmd){
+        executeTestFtpDrive.execute(cmd);
     }
     public void execute(TestRedis cmd){
         executeTestRedis.execute(cmd);
