@@ -20,6 +20,7 @@ import com.quemsi.model.dto.DataGroup;
 import com.quemsi.model.dto.DataType;
 import com.quemsi.model.dto.DataVersion;
 import com.quemsi.model.dto.DataVersionSummary;
+import com.quemsi.model.dto.DatasourcePermissionReport;
 import com.quemsi.model.dto.DatasourceType;
 import com.quemsi.model.dto.DownloadGrantPayload;
 import com.quemsi.model.dto.FlowDetail;
@@ -177,6 +178,9 @@ public class AgentRuntimeHintsRegistrar implements RuntimeHintsRegistrar{
             .registerType(TestSftpDriveResult.class, MemberCategory.values())
             .registerType(TestFtpDriveResult.class, MemberCategory.values())
             .registerType(TestDatasourceResult.class, MemberCategory.values())
+            .registerType(DatasourcePermissionReport.class, MemberCategory.values())
+            .registerType(DatasourcePermissionReport.StepPermission.class, MemberCategory.values())
+            .registerType(DatasourcePermissionReport.GrantHint.class, MemberCategory.values())
             .registerType(PreviewSubsetResult.class, MemberCategory.values())
             .registerType(SubsetPlan.SubsetTableSummary.class, MemberCategory.values())
             .registerType(TestRedisResult.class, MemberCategory.values())
@@ -268,6 +272,9 @@ public class AgentRuntimeHintsRegistrar implements RuntimeHintsRegistrar{
             .registerType(TestFtpDrive.class)
             .registerType(TestRedis.class)
             .registerType(TestDatasourceResult.class)
+            .registerType(DatasourcePermissionReport.class)
+            .registerType(DatasourcePermissionReport.StepPermission.class)
+            .registerType(DatasourcePermissionReport.GrantHint.class)
             .registerType(PreviewSubsetResult.class)
             .registerType(SubsetPlan.SubsetTableSummary.class)
             .registerType(TestAWSS3DriveResult.class)
